@@ -43,6 +43,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.regex.Matcher;
@@ -449,6 +450,15 @@ public class ReportService {
         table.setSpacingBefore(6);
         table.setSpacingAfter(10);
 
+        // The "Status" column (if any) is color-coded like the dashboard status badges (R08)
+        int statusColumn = -1;
+        for (int c = 0; c < headerCells.size(); c++) {
+            if ("status".equalsIgnoreCase(stripInlineMarkers(headerCells.get(c)).trim())) {
+                statusColumn = c;
+                break;
+            }
+        }
+
         for (String header : headerCells) {
             Phrase phrase = new Phrase();
             appendInlineFormatted(phrase, header, headerFont, headerFont, italicFont);
@@ -461,15 +471,38 @@ public class ReportService {
         for (List<String> row : bodyRows) {
             for (int c = 0; c < headerCells.size(); c++) {
                 String value = c < row.size() ? row.get(c) : "";
-                Phrase phrase = new Phrase();
-                appendInlineFormatted(phrase, value, bodyFont, headerFont, italicFont);
-                PdfPCell cell = new PdfPCell(phrase);
+                BaseColor[] statusColors = c == statusColumn ? statusCellColors(value) : null;
+                PdfPCell cell;
+                if (statusColors != null) {
+                    Font statusFont = new Font(headerFont.getFamily(), bodyFont.getSize(), Font.BOLD, statusColors[1]);
+                    cell = new PdfPCell(new Phrase(stripInlineMarkers(value).trim(), statusFont));
+                    cell.setBackgroundColor(statusColors[0]);
+                } else {
+                    Phrase phrase = new Phrase();
+                    appendInlineFormatted(phrase, value, bodyFont, headerFont, italicFont);
+                    cell = new PdfPCell(phrase);
+                }
                 cell.setPadding(5);
                 table.addCell(cell);
             }
         }
 
         return table;
+    }
+
+    /**
+     * Background and text colors for a report status cell, matching the dashboard badges:
+     * Completed green, On Track blue, At Risk orange, Overdue red. Returns null for any other value.
+     */
+    private BaseColor[] statusCellColors(String value) {
+        String status = stripInlineMarkers(value).trim().toLowerCase(Locale.ROOT);
+        return switch (status) {
+            case "completed" -> new BaseColor[] { new BaseColor(0xDD, 0xF4, 0xE8), new BaseColor(0x14, 0x94, 0x5F) };
+            case "on track" -> new BaseColor[] { new BaseColor(0xEF, 0xF6, 0xFF), new BaseColor(0x1D, 0x4E, 0xD8) };
+            case "at risk" -> new BaseColor[] { new BaseColor(0xFF, 0xF1, 0xD6), new BaseColor(0xB0, 0x60, 0x00) };
+            case "overdue" -> new BaseColor[] { new BaseColor(0xFF, 0xE2, 0xE2), new BaseColor(0xC6, 0x28, 0x28) };
+            default -> null;
+        };
     }
 
     /**
